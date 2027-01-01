@@ -655,6 +655,7 @@
         updateMonologueHighlight(activeIdx);
       }
     };
+    if (window.UnifiedAnalytics) window.UnifiedAnalytics.markNodeEnter('akai', node.id);
 
     let chainedBySpoken = false;
     if (window.EmpathyFX && typeof window.EmpathyFX.setupSpokenDialogue === 'function') {
@@ -777,6 +778,7 @@
     }
 
     if (window.PhoneReplyFX) window.PhoneReplyFX.trigger('akai', node.id, choice.key);
+    if (window.UnifiedAnalytics) window.UnifiedAnalytics.recordDecision({ perspective: 'akai', node: node, choice: choice, state: state });
     el.choiceSection.classList.add('hidden');
     el.feedbackPanel.classList.remove('hidden');
 
@@ -829,6 +831,7 @@
 
     if (ending) {
       unlockEnding(ending.id);
+      if (window.UnifiedAnalytics) window.UnifiedAnalytics.recordEndingReached('akai', ending, state);
       el.endingHero.classList.remove('hidden');
       el.endingHero.style.setProperty('--ending-accent', ending.accent);
       el.endingKicker.textContent = ending.number + '・' + ending.subtitle + '（阿凱視角・暑假篇反思）';
@@ -1227,6 +1230,7 @@
     if (window.EmpathyFX) window.EmpathyFX.stopSpokenVoice();
     state = createInitialState();
     phoneManualHidden = false;
+    if (window.UnifiedAnalytics) window.UnifiedAnalytics.startPerspectiveSession('akai');
     el.titleScreen.classList.add('hidden');
     el.endingScreen.classList.add('hidden');
 
@@ -1406,7 +1410,13 @@
     });
     syncVoiceUi();
 
-    el.btnTeacherDrawer.addEventListener('click', openDrawer);
+    el.btnTeacherDrawer.addEventListener('click', function () {
+      if (window.UnifiedAnalytics && typeof window.UnifiedAnalytics.requireTeacherPasscode === 'function') {
+        window.UnifiedAnalytics.requireTeacherPasscode(openDrawer);
+      } else {
+        openDrawer();
+      }
+    });
     el.btnCloseDrawer.addEventListener('click', closeDrawer);
     el.drawerBackdrop.addEventListener('click', function (e) {
       if (e.target === el.drawerBackdrop) closeDrawer();
@@ -1524,11 +1534,16 @@
     buildTeacherDrawer();
     bindEvents();
     updateTitleMeta();
+    if (window.UnifiedAnalytics) {
+      window.UnifiedAnalytics.requireLoginIfNeeded();
+      window.UnifiedAnalytics.onLoginChange(function () { updateTitleMeta(); });
+    }
 
     const hash = (window.location.hash || '').replace(/^#/, '').trim();
-    if (hash === 'debrief') {
+    const canUseHash = !window.UnifiedAnalytics || window.UnifiedAnalytics.isTeacherAuthorized() || window.UnifiedAnalytics.isLoggedIn();
+    if (hash === 'debrief' && canUseHash) {
       showEndingScreen(null, 'debrief');
-    } else if (hash && DATA.NODES[hash]) {
+    } else if (hash && DATA.NODES[hash] && canUseHash) {
       el.titleScreen.classList.add('hidden');
       enterNode(hash, { skipChapterCard: true });
     } else {

@@ -52,13 +52,37 @@
 
   function refreshPortalUI() {
     const stats = RD.getSummaryStats();
+    const access = (window.UnifiedAnalytics && window.UnifiedAnalytics.getPerspectiveAccessCached)
+      ? window.UnifiedAnalytics.getPerspectiveAccessCached()
+      : { xiaoyu: true, akai: true, axiang: true };
+    const isTeacher = !!(window.UnifiedAnalytics && window.UnifiedAnalytics.isTeacherPreview && window.UnifiedAnalytics.isTeacherPreview());
+    const ctaDefaultLabels = {
+      xiaoyu: '扮演小宇進入五日故事',
+      akai: '扮演阿凱進入五日故事',
+      axiang: '扮演阿翔進入五日故事'
+    };
 
     ['xiaoyu', 'akai', 'axiang'].forEach(function (cid) {
       const st = stats.byChar[cid];
       const badge = document.getElementById('badge-' + cid);
       const meta = document.getElementById('meta-' + cid);
+      const card = document.getElementById('card-' + cid);
+      const cta = document.getElementById('cta-' + cid);
+      const isOpen = access[cid] !== false;
+      const isLockedForViewer = !isOpen && !isTeacher;
+
+      if (card) {
+        card.classList.toggle('pov-locked', isLockedForViewer);
+        card.classList.toggle('pov-locked-teacher', !isOpen && isTeacher);
+        card.setAttribute('aria-disabled', isLockedForViewer ? 'true' : 'false');
+      }
+
       if (badge) {
-        if (st.endingsCount > 0) {
+        if (isLockedForViewer) {
+          badge.textContent = '🔒 老師尚未開放';
+        } else if (!isOpen && isTeacher) {
+          badge.textContent = '🔒 學生已鎖定・教師可預覽';
+        } else if (st.endingsCount > 0) {
           badge.textContent = '已解鎖 ' + st.endingsCount + ' / 6 結局';
         } else if (st.hasSave) {
           badge.textContent = '體驗中 · 可續玩';
@@ -66,6 +90,17 @@
           badge.textContent = '點擊開始體驗';
         }
       }
+
+      if (cta) {
+        if (isLockedForViewer) {
+          cta.innerHTML = '<span>🔒 暫時尚未開放進入</span><span></span>';
+        } else if (!isOpen && isTeacher) {
+          cta.innerHTML = '<span>👩‍🏫 教師預覽進入故事</span><span>▸</span>';
+        } else {
+          cta.innerHTML = '<span>' + ctaDefaultLabels[cid] + '</span><span>▸</span>';
+        }
+      }
+
       if (meta) {
         const expCount = st.exploredNodes.length;
         meta.textContent = expCount > 0
@@ -254,11 +289,38 @@
       });
     }
 
-    // 教師總覽揭曉彈窗
+    // 教師總覽揭曉彈窗（需先通過教師密碼鎖驗證）
     const teacherModal = document.getElementById('teacher-modal-backdrop');
     document.getElementById('btn-teacher-overview').addEventListener('click', function () {
-      syncTeacherDemoButton();
-      teacherModal.classList.remove('hidden');
+      const openTeacherOverview = function () {
+        syncTeacherDemoButton();
+        if (window.UnifiedAnalytics) {
+          window.UnifiedAnalytics.renderPerspectiveControlPanel(document.getElementById('la-perspective-control-host'));
+          window.UnifiedAnalytics.renderTeacherAnalyticsPanel(document.getElementById('la-teacher-analytics-host'));
+        }
+        teacherModal.classList.remove('hidden');
+      };
+      if (window.UnifiedAnalytics && typeof window.UnifiedAnalytics.requireTeacherPasscode === 'function') {
+        window.UnifiedAnalytics.requireTeacherPasscode(openTeacherOverview);
+      } else {
+        openTeacherOverview();
+      }
+    });
+
+    // 攔截已鎖定視角卡片點擊
+    ['xiaoyu', 'akai', 'axiang'].forEach(function (cid) {
+      const card = document.getElementById('card-' + cid);
+      if (!card) return;
+      card.addEventListener('click', function (e) {
+        if (!window.UnifiedAnalytics) return;
+        const acc = window.UnifiedAnalytics.getPerspectiveAccessCached();
+        const isTeacher = window.UnifiedAnalytics.isTeacherPreview();
+        if (acc[cid] === false && !isTeacher) {
+          e.preventDefault();
+          e.stopPropagation();
+          window.UnifiedAnalytics.showCloudToast('🔒 老師目前尚未開放這個視角，請先體驗已開放的同學！');
+        }
+      });
     });
     document.getElementById('btn-close-teacher').addEventListener('click', function () {
       teacherModal.classList.add('hidden');
@@ -309,11 +371,25 @@
       }
     });
 
-    // 若從子章節按返回鍵回到首頁，自動刷新最新解鎖進度
-    window.addEventListener('pageshow', refreshPortalUI);
-    window.addEventListener('focus', refreshPortalUI);
+    // 若從子章節按返回鍵回到首頁，自動刷新最新解鎖進度與登入徽章
+    window.addEventListener('pageshow', function () {
+      if (window.UnifiedAnalytics) window.UnifiedAnalytics.renderStudentBadge();
+      refreshPortalUI();
+    });
+    window.addEventListener('focus', function () {
+      if (window.UnifiedAnalytics) window.UnifiedAnalytics.renderStudentBadge();
+      refreshPortalUI();
+    });
   }
 
   bindPortalEvents();
+  if (window.UnifiedAnalytics) {
+    window.UnifiedAnalytics.onLoginChange(function () { refreshPortalUI(); });
+    window.UnifiedAnalytics.onPerspectiveAccessChange(function () { refreshPortalUI(); });
+    window.UnifiedAnalytics.requireLoginIfNeeded();
+    window.addEventListener('focus', function () {
+      window.UnifiedAnalytics.fetchPerspectiveAccess();
+    });
+  }
   refreshPortalUI();
 })();

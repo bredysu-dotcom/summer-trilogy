@@ -1127,7 +1127,15 @@ window.EmpathyFX = (function () {
       });
       try {
         localStorage.setItem(cfg.pledgeKey, JSON.stringify({ author: author, message: message }));
-        if (showSavedMsg) hintEl.textContent = '✓ 已自動儲存至本機瀏覽器，卡片已即時更新';
+        if (showSavedMsg) {
+          hintEl.textContent = '✓ 已自動儲存至本機瀏覽器與雲端，卡片已即時更新';
+          clearTimeout(container._uniPledgeTimer);
+          if (window.UnifiedAnalytics && typeof window.UnifiedAnalytics.recordPledgeMessage === 'function' && String(message || '').trim()) {
+            container._uniPledgeTimer = setTimeout(function () {
+              window.UnifiedAnalytics.recordPledgeMessage(perspective, author, message);
+            }, 1200);
+          }
+        }
       } catch (e) {}
     }
 
