@@ -529,7 +529,7 @@
       state.seenChapters[node.chapter] = true;
       setScene(node.scene);
       showChapterCard(node.chapter, function () {
-        renderNodeContent(node);
+        renderNodeContent(node, options);
       });
       return;
     }
@@ -537,11 +537,15 @@
     if (node.chapter) {
       state.seenChapters[node.chapter] = true;
     }
-    renderNodeContent(node);
+    renderNodeContent(node, options);
   }
 
-  function renderNodeContent(node) {
+  function renderNodeContent(node, renderOpts) {
+    const rOpts = renderOpts || {};
     mode = 'playing';
+    if (window.PrevChoiceHistory) window.PrevChoiceHistory.update(state.history);
+    if (window.PhoneReplyFX) window.PhoneReplyFX.clear();
+    if (window.ExitGuard) window.ExitGuard.setPlaying(true, node.code);
     pendingNext = null;
     pendingFinalChoiceKey = null;
     VOICE.stop();
@@ -659,7 +663,7 @@
         node: node,
         audio: AUDIO,
         voice: VOICE,
-        voiceEnabled: VOICE.isEnabled(),
+        voiceEnabled: rOpts.skipInitialSpoken ? false : VOICE.isEnabled(),
         onSpokenComplete: function () {
           if (mode !== 'playing' || state.currentNodeId !== node.id) return;
           if (VOICE.isEnabled()) {
@@ -772,6 +776,7 @@
       el.deltaPills.appendChild(makeDeltaPill('數位足跡 +' + d.footprint, 'wiped'));
     }
 
+    if (window.PhoneReplyFX) window.PhoneReplyFX.trigger('akai', node.id, choice.key);
     el.choiceSection.classList.add('hidden');
     el.feedbackPanel.classList.remove('hidden');
 
@@ -809,6 +814,9 @@
 
   function showEndingScreen(ending, initialTab) {
     mode = 'ending';
+    if (window.PrevChoiceHistory) window.PrevChoiceHistory.hide();
+    if (window.PhoneReplyFX) window.PhoneReplyFX.clear();
+    if (window.ExitGuard) window.ExitGuard.setPlaying(false);
     if (window.EmpathyFX) window.EmpathyFX.onExitGameplay(AUDIO);
     el.topBar.classList.add('hidden');
     el.narrativeOverlay.classList.add('hidden');
@@ -1160,12 +1168,14 @@
 
   function updateTitleMeta() {
     const saved = loadSavedProgress();
-    if (saved && saved.currentNodeId !== 'node_01') {
+    if (saved && saved.currentNodeId !== 'node_01' && DATA.NODES[saved.currentNodeId]) {
       const n = DATA.NODES[saved.currentNodeId];
       el.btnResumeSave.textContent = '繼續上次進度（' + n.code + '）';
       el.btnResumeSave.classList.remove('hidden');
+      if (window.ExitGuard) window.ExitGuard.applyResumeEnhancement(true, n.code);
     } else {
       el.btnResumeSave.classList.add('hidden');
+      if (window.ExitGuard) window.ExitGuard.applyResumeEnhancement(false, '');
     }
 
     const unlocked = getUnlockedEndings();
@@ -1194,6 +1204,10 @@
   }
 
   function returnToTitle() {
+    if (window.IntroPrologue) window.IntroPrologue.stop(false);
+    if (window.PrevChoiceHistory) window.PrevChoiceHistory.hide();
+    if (window.PhoneReplyFX) window.PhoneReplyFX.clear();
+    if (window.ExitGuard) window.ExitGuard.setPlaying(false);
     VOICE.stop();
     if (window.EmpathyFX) window.EmpathyFX.onExitGameplay(AUDIO);
     mode = 'title';
@@ -1206,13 +1220,34 @@
     startTitleSlideshow();
   }
 
-  function startNewGame() {
-    AUDIO.startAmbient();
+  function startNewGame(opts) {
+    const skipPrologue = !!(opts && opts.skipPrologue);
     stopTitleSlideshow();
+    VOICE.stop();
+    if (window.EmpathyFX) window.EmpathyFX.stopSpokenVoice();
     state = createInitialState();
     phoneManualHidden = false;
     el.titleScreen.classList.add('hidden');
     el.endingScreen.classList.add('hidden');
+
+    if (!skipPrologue && window.IntroPrologue && typeof window.IntroPrologue.play === 'function') {
+      mode = 'prologue';
+      if (window.ExitGuard) window.ExitGuard.setPlaying(true, '');
+      preloadScene('AK_S01');
+      window.IntroPrologue.play('akai', {
+        muted: AUDIO.isMuted(),
+        onComplete: function (info) {
+          AUDIO.startAmbient();
+          enterNode('node_01', {
+            skipChapterCard: true,
+            skipInitialSpoken: !(info && info.skipped)
+          });
+        }
+      });
+      return;
+    }
+
+    AUDIO.startAmbient();
     enterNode('node_01');
   }
 
@@ -1240,7 +1275,7 @@
 
     window.addEventListener('resize', resizeCanvas);
 
-    el.btnStartNew.addEventListener('click', startNewGame);
+    el.btnStartNew.addEventListener('click', function () { startNewGame(); });
     el.btnResumeSave.addEventListener('click', function () {
       const saved = loadSavedProgress();
       if (!saved) {
@@ -1293,6 +1328,7 @@
     el.btnImmersion.addEventListener('click', function () {
       const active = document.body.classList.toggle('immersion-mode');
       el.btnImmersion.classList.toggle('active', active);
+      if (active && window.PrevChoiceHistory) window.PrevChoiceHistory.closeIfOpen();
     });
 
     el.btnMute.addEventListener('click', function () {
@@ -1377,7 +1413,7 @@
     });
     el.btnDrawerRestart.addEventListener('click', function () {
       closeDrawer();
-      startNewGame();
+      startNewGame({ skipPrologue: true });
     });
     el.btnDrawerDebrief.addEventListener('click', function () {
       closeDrawer();
@@ -1393,11 +1429,24 @@
         switchEndingTab(tabBtn.getAttribute('data-tab'));
       });
     });
-    el.btnEndingReplay.addEventListener('click', startNewGame);
+    el.btnEndingReplay.addEventListener('click', function () { startNewGame(); });
     el.btnEndingTitle.addEventListener('click', returnToTitle);
 
     window.addEventListener('keydown', function (e) {
+      if (mode === 'prologue') {
+        if (e.key === 'Escape' && window.IntroPrologue) {
+          window.IntroPrologue.stop(true);
+        }
+        return;
+      }
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable)) {
+        return;
+      }
+      if (window.ExitGuard && window.ExitGuard.isModalOpen()) {
+        if (e.key === 'Escape') window.ExitGuard.closeModalIfOpen();
+        return;
+      }
+      if (e.key === 'Escape' && window.PrevChoiceHistory && window.PrevChoiceHistory.closeIfOpen()) {
         return;
       }
       if (!el.drawerBackdrop.classList.contains('hidden')) {
