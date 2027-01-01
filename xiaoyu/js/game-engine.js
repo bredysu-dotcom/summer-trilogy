@@ -1047,6 +1047,10 @@
   }
 
   function renderDebriefTab() {
+    if (window.PersonalReflection && typeof window.PersonalReflection.renderStudentReflectionTab === 'function') {
+      window.PersonalReflection.renderStudentReflectionTab(el.tabDebrief, 'xiaoyu');
+      return;
+    }
     const cardsHtml = DATA.TEACHER_DISCUSSION.map(function (item) {
       return (
         '<div class="discussion-card">' +
@@ -1366,9 +1370,20 @@
       enterNode(state.currentNodeId, { skipChapterCard: true });
     });
     el.btnOpenDebriefTitle.addEventListener('click', function () {
-      AUDIO.startAmbient();
-      stopTitleSlideshow();
-      showEndingScreen(null, 'debrief');
+      const openGuide = function () {
+        if (window.PersonalReflection && typeof window.PersonalReflection.openTeacherGuideModal === 'function') {
+          window.PersonalReflection.openTeacherGuideModal('xiaoyu');
+        } else {
+          AUDIO.startAmbient();
+          stopTitleSlideshow();
+          showEndingScreen(null, 'debrief');
+        }
+      };
+      if (window.UnifiedAnalytics && typeof window.UnifiedAnalytics.requireTeacherPasscode === 'function') {
+        window.UnifiedAnalytics.requireTeacherPasscode(openGuide);
+      } else {
+        openGuide();
+      }
     });
 
     el.btnFullscreen.addEventListener('click', toggleFullscreen);
@@ -1506,7 +1521,11 @@
     });
     el.btnDrawerDebrief.addEventListener('click', function () {
       closeDrawer();
-      showEndingScreen(null, 'debrief');
+      if (window.PersonalReflection && typeof window.PersonalReflection.openTeacherGuideModal === 'function') {
+        window.PersonalReflection.openTeacherGuideModal('xiaoyu');
+      } else {
+        showEndingScreen(null, 'debrief');
+      }
     });
     el.btnDrawerUnlockAll.addEventListener('click', function () {
       unlockAllEndings();

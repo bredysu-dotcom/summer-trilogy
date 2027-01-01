@@ -1455,12 +1455,17 @@ window.UnifiedAnalytics = (function () {
           '</table>' +
         '</div>' +
         dilemmaHtml +
+        '<div id="pr-wall-host"></div>' +
         '<div class="la-export-row" style="margin-top:8px;">' +
           '<button type="button" id="btn-la-cloud-csv-sum" class="la-export-btn">⬇ 匯出統一版學生總覽 CSV（Excel）</button>' +
           '<button type="button" id="btn-la-cloud-csv-dec" class="la-export-btn">⬇ 匯出統一版逐題決策 CSV</button>' +
           '<button type="button" id="btn-la-cloud-csv-int" class="la-export-btn secondary">⬇ 匯出互動與留言 CSV</button>' +
           '<button type="button" id="btn-la-cloud-json" class="la-export-btn secondary">⬇ 匯出完整 JSON</button>' +
         '</div>';
+
+      if (window.PersonalReflection && typeof window.PersonalReflection.renderAnonymousReflectionWall === 'function') {
+        window.PersonalReflection.renderAnonymousReflectionWall(contentEl.querySelector('#pr-wall-host'), interactions);
+      }
 
       contentEl.querySelector('#btn-la-cloud-csv-sum').addEventListener('click', function () {
         triggerDownload('Supabase雲端_統一版學生總覽報表.csv', buildCloudSummaryCsv(students), 'text/csv;charset=utf-8');

@@ -298,6 +298,9 @@
           window.UnifiedAnalytics.renderPerspectiveControlPanel(document.getElementById('la-perspective-control-host'));
           window.UnifiedAnalytics.renderTeacherAnalyticsPanel(document.getElementById('la-teacher-analytics-host'));
         }
+        if (window.PersonalReflection) {
+          window.PersonalReflection.renderTeacherGuidePanel(document.getElementById('pr-teacher-guide-host'));
+        }
         teacherModal.classList.remove('hidden');
       };
       if (window.UnifiedAnalytics && typeof window.UnifiedAnalytics.requireTeacherPasscode === 'function') {
